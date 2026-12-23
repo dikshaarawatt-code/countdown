@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Countdown: exam planner</title>
+<meta name="claude:search" content="An exam countdown planner. Add exam dates and units, see days left and which units to study today, and tick them off as progress bars fill.">
+<style>
+:root{--bg:#f1f4ee;--paper:#fff;--ink:#202a1c;--mute:#5d6956;--line:#d3dccb;--hot:#b3400c;--go:#356b21;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121710;--paper:#1d2519;--ink:#e9f0e3;--mute:#a1ad99;--line:#36422f;--hot:#ffa066;--go:#96d876;--on:#121710;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121710;--paper:#1d2519;--ink:#e9f0e3;--mute:#a1ad99;--line:#36422f;--hot:#ffa066;--go:#96d876;--on:#121710;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:1.25rem 1rem}
+h1{margin:0;font-size:2.2rem}h2{font-size:1.15rem;margin:1.5rem 0 .5rem}p,small{color:var(--mute)}
+form{display:grid;gap:.5rem}
+input,textarea,button{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:.55rem .7rem;min-width:0}
+button{cursor:pointer}.main{background:var(--go);color:var(--on);font-weight:600}
+article{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:.75rem;overflow-wrap:anywhere}
+.head{display:flex;justify-content:space-between;gap:1rem}.days{font-size:1.5rem;font-weight:700;color:var(--hot);white-space:nowrap}
+progress{width:100%;accent-color:var(--go)}
+label{display:block;padding:.25rem 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Countdown</h1>
+<p>Know what to study today before each exam.</p>
+<h2>Today</h2>
+<article id="today" aria-live="polite"></article>
+<h2>Exams</h2>
+<div id="exams"></div>
+<h2>Add an exam</h2>
+<form id="f">
+<input id="s" placeholder="Subject" aria-label="Subject" required>
+<label>Exam date <input id="dt" type="date" required></label>
+<textarea id="u" rows="4" placeholder="Units or topics, one per line" aria-label="Units or topics, one per line" required></textarea>
+<button class="main">Add exam</button>
+</form>
+<p><small>Saved only in this browser.</small></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let d=[];
+try{const x=JSON.parse(localStorage.getItem('countdown'));if(Array.isArray(x))d=x}catch(e){}
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date(),todayStr=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+const left=x=>Math.round((Date.parse(x)-Date.parse(todayStr))/864e5);
+function el(t,x,c){const e=document.createElement(t);e.textContent=x;if(c)e.className=c;return e}
+function tick(u,text){const l=el('label',''),c=document.createElement('input');c.type='checkbox';c.checked=!!u.done;c.onchange=()=>{u.done=c.checked?todayStr:'';draw()};l.append(c,' '+text);return l}
+function draw(){
+  try{localStorage.setItem('countdown',JSON.stringify(d))}catch(e){}
+  d.sort((a,b)=>a.date.localeCompare(b.date));
+  $('today').textContent='';$('exams').textContent='';
+  d.forEach(x=>{
+    const n=left(x.date),done=x.units.filter(u=>u.done).length;
+    // share the units still open at the start of today across the days before the exam
+    const open=x.units.filter(u=>!u.done||u.done===todayStr);
+    if(n>=0)open.slice(0,Math.ceil(open.length/Math.max(1,n))).forEach(u=>$('today').append(tick(u,x.s+': '+u.t)));
+    const a=el('article',''),head=el('div','','head'),name=el('div','');
+    name.append(el('strong',x.s),el('p',x.date.split('-').reverse().join('/')));
+    head.append(name,el('span',n>1?n+' days':n===1?'Tomorrow':n===0?'Today':'Over','days'));
+    const p=document.createElement('progress');p.max=x.units.length;p.value=done;p.setAttribute('aria-label',x.s+' progress');
+    const det=el('details','');det.open=!!x.open;det.ontoggle=()=>x.open=det.open;
+    det.append(el('summary',done+' of '+x.units.length+' units done'),...x.units.map(u=>tick(u,u.t)));
+    const rm=el('button','Remove exam');rm.onclick=()=>{d.splice(d.indexOf(x),1);draw()};det.append(rm);
+    a.append(head,p,det);$('exams').append(a);
+  });
+  if(!$('today').children.length)$('today').textContent=d.length?'Nothing left to study today.':'Add an exam below to get today’s list.';
+  if(!d.length)$('exams').append(el('p','No exams yet.'));
+}
+$('dt').min=todayStr;
+$('f').onsubmit=e=>{e.preventDefault();
+  const units=$('u').value.split('\n').map(t=>t.trim()).filter(Boolean).map(t=>({t,done:''}));
+  if(!units.length)return;
+  d.push({s:$('s').value.trim(),date:$('dt').value,units});$('f').reset();draw()};
+draw();
+</script>
+</body>
+</html>
